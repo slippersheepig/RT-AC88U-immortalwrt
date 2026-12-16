@@ -76,8 +76,15 @@ jobs:
         chmod +x "$DIY_P2_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P2_SH"
-        grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
-        [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> "$GITHUB_ENV"
+        DEVICE_NAME=""
+        if [ -f .config ]; then
+          DEVICE_NAME="$(sed -n 's/^CONFIG_TARGET_.*_DEVICE_\(.*\)=y$/\1/p' .config | head -n 1)"
+        fi
+        if [ -n "$DEVICE_NAME" ]; then
+          echo "DEVICE_NAME=_${DEVICE_NAME}" >> "$GITHUB_ENV"
+        else
+          echo "::notice::No target device is selected in .config; continuing without DEVICE_NAME."
+        fi
 
     - name: SSH connection to Actions
       uses: owenthereal/action-upterm@v2
