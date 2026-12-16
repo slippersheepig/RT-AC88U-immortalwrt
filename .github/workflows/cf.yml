@@ -76,15 +76,6 @@ jobs:
         chmod +x "$DIY_P2_SH"
         cd openwrt
         "$GITHUB_WORKSPACE/$DIY_P2_SH"
-        DEVICE_NAME=""
-        if [ -f .config ]; then
-          DEVICE_NAME="$(sed -n 's/^CONFIG_TARGET_.*_DEVICE_\(.*\)=y$/\1/p' .config | head -n 1)"
-        fi
-        if [ -n "$DEVICE_NAME" ]; then
-          echo "DEVICE_NAME=_${DEVICE_NAME}" >> "$GITHUB_ENV"
-        else
-          echo "::notice::No target device is selected in .config; continuing without DEVICE_NAME."
-        fi
 
     - name: SSH connection to Actions
       uses: owenthereal/action-upterm@v2
@@ -95,8 +86,41 @@ jobs:
     - name: Organize config
       run: |
         cd openwrt
+
+        # The config is normally created/updated during the SSH menuconfig session.
+        # Validate it here, after that session has finished.
+        if ! grep -q '^CONFIG_TARGET_[^=]*=y
+    - name: Upload config
+      uses: actions/upload-artifact@v7
+      with:
+        name: OpenWrt${{ env.DEVICE_NAME }}-Config
+        path: /tmp/upload
+
+    - name: Remove old artifacts
+      uses: c-hive/gha-remove-artifacts@v1
+      with:
+        age: '1 day'
+        skip-recent: 5
+
+    - name: Delete old workflow runs
+      uses: Mattraks/delete-workflow-runs@v2
+      with:
+        retain_days: 30
+        keep_minimum_runs: 2
+ .config; then
+          echo "::error::No OpenWrt target is selected in .config. Use the SSH session to run make menuconfig, select your target/device, save the configuration, and try again."
+          exit 1
+        fi
+
+        DEVICE_NAME="$(sed -n 's/^CONFIG_TARGET.*DEVICE_\(.*\)=y$/\1/p' .config | head -n 1)"
+        if [ -n "$DEVICE_NAME" ]; then
+          echo "DEVICE_NAME=_${DEVICE_NAME}" >> "$GITHUB_ENV"
+        else
+          echo "::notice::No device-specific target was found; using a generic artifact name."
+        fi
+
         mkdir -p /tmp/upload
-        cp .config /tmp/upload
+        cp .config /tmp/upload/
 
     - name: Upload config
       uses: actions/upload-artifact@v7
